@@ -1,0 +1,33 @@
+import secrets
+
+from flask import session
+
+from db import get_db
+
+
+def get_or_create_profile():
+    """Resolve a profile from the signed session or create one with defaults."""
+    connection = get_db()
+    profile_id = session.get("profile_id")
+    if type(profile_id) is int and 0 < profile_id < 2**63:
+        existing_profile = connection.execute(
+            "SELECT id FROM profiles WHERE id = ?", (profile_id,)
+        ).fetchone()
+        if existing_profile is not None:
+            return profile_id
+
+    with connection:
+        while True:
+            # SQLite INTEGER keys are signed 64-bit values.
+            profile_id = secrets.randbelow(2**63 - 1) + 1
+            inserted = connection.execute(
+                "INSERT INTO profiles (id) VALUES (?) ON CONFLICT (id) DO NOTHING",
+                (profile_id,),
+            )
+            if inserted.rowcount == 1:
+                break
+        connection.execute("INSERT INTO settings (profile_id) VALUES (?)", (profile_id,))
+
+    session["profile_id"] = profile_id
+    session.permanent = True
+    return profile_id

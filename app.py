@@ -1,13 +1,28 @@
-from flask import Flask, render_template
+import os
+from datetime import timedelta
+
+from flask import Flask, abort, render_template
 
 import db
+from profiles import get_or_create_profile
 
 app = Flask(__name__)
+app.config.update(
+    SECRET_KEY=os.environ.get("POMIO_SECRET_KEY"),
+    SESSION_COOKIE_NAME="pomio_session",
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("POMIO_COOKIE_SECURE") != "0",
+    PERMANENT_SESSION_LIFETIME=timedelta(days=365),
+)
 db.init_app(app)
 
 @app.route("/")
 def home():
+    if not app.secret_key:
+        abort(503, description="Set POMIO_SECRET_KEY before starting Pomio.")
+    get_or_create_profile()
     return render_template("index.html")
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run()
