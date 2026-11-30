@@ -17,6 +17,7 @@
       <button type="button" data-mode="longBreak" aria-pressed="false">Long break</button>
     </div>
     <p aria-live="polite">Current mode: <strong id="current-mode">Focus</strong></p>
+    <p aria-live="polite">Active task: <strong id="active-task">None selected</strong></p>
     <div id="timer-display" class="timer" role="timer" aria-label="Pomodoro time remaining">25:00</div>
     <div class="timer-controls">
       <button id="start-timer" type="button">Start</button>
@@ -27,8 +28,23 @@
     <div class="cycle-indicators" aria-hidden="true">
       <span></span><span></span><span></span><span></span>
     </div>
+    <section aria-labelledby="tasks-heading">
+      <h2 id="tasks-heading">Tasks</h2>
+      <fieldset id="task-controls" aria-labelledby="tasks-heading" data-url="{{ url_for('tasks.list_tasks') }}" disabled>
+        <form id="task-form">
+          <label for="task-title">Task title</label>
+          <input id="task-title" required maxlength="200">
+          <button id="task-submit" type="submit">Add task</button>
+          <button id="task-cancel" type="button" hidden>Cancel edit</button>
+        </form>
+        <p id="task-empty" hidden>No tasks yet.</p>
+        <ul id="task-list"></ul>
+      </fieldset>
+      <p id="task-error" role="alert" hidden></p>
+    </section>
   </main>
 
   <script src="{{ url_for('static', filename='js/timer.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tasks.js') }}"></script>
 </body>
 </html>
