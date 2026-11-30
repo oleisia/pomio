@@ -36,6 +36,10 @@ class DatabaseTests(unittest.TestCase):
             with connection:
                 profile_id = connection.execute("INSERT INTO profiles DEFAULT VALUES").lastrowid
                 connection.execute("INSERT INTO settings (profile_id) VALUES (?)", (profile_id,))
+                task_id = connection.execute(
+                    "INSERT INTO tasks (profile_id, title, completed) VALUES (?, ?, ?)",
+                    (profile_id, "Practice demo", 1),
+                ).lastrowid
 
         self.initialize_database()
         with app.app_context():
@@ -46,6 +50,10 @@ class DatabaseTests(unittest.TestCase):
                 (profile_id,),
             ).fetchone()
             self.assertEqual(tuple(lengths), (25, 5, 15))
+            task = connection.execute(
+                "SELECT profile_id, title, completed FROM tasks WHERE id = ?", (task_id,),
+            ).fetchone()
+            self.assertEqual(tuple(task), (profile_id, "Practice demo", 1))
 
     def test_connection_enforces_foreign_keys_and_closes_on_teardown(self):
         self.initialize_database()
