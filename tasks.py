@@ -1,19 +1,14 @@
-from flask import Blueprint, abort, current_app, g, jsonify, request
+from flask import Blueprint, abort, g, jsonify, request
 
 from db import get_db
-from profiles import get_or_create_profile
+from labels import find_label
+from profiles import resolve_api_profile
 
 
 tasks = Blueprint("tasks", __name__)
-TASK_COLUMNS = "id, title, completed, created_at"
+tasks.before_request(resolve_api_profile)
+TASK_COLUMNS = "id, title, completed, created_at, label_id"
 MAX_TITLE_LENGTH = 200
-
-
-@tasks.before_request
-def resolve_task_profile():
-    if not current_app.secret_key:
-        return jsonify(error="Set POMIO_SECRET_KEY before starting Pomio."), 503
-    g.profile_id = get_or_create_profile()
 
 
 def read_task_fields(allowed, *, required=frozenset()):
@@ -36,6 +31,9 @@ def read_task_fields(allowed, *, required=frozenset()):
 
     if "completed" in data and type(data["completed"]) is not bool:
         abort(400, description="Completed must be true or false.")
+    label_id = data.get("label_id")
+    if label_id is not None and (type(label_id) is not int or not 0 < label_id < 2**63):
+        abort(400, description="Label ID must be a positive integer or null.")
     return data
 
 
@@ -63,6 +61,14 @@ def owned_task(connection, task_id):
     return row
 
 
+def validate_task_label(connection, label_id):
+    if label_id is not None:
+        # Hold the write lock through assignment so the label cannot be deleted between checks.
+        connection.execute("BEGIN IMMEDIATE")
+        if find_label(connection, g.profile_id, label_id) is None:
+            abort(400, description="Choose an existing label from your profile.")
+
+
 @tasks.get("/tasks")
 def list_tasks():
     rows = get_db().execute(
@@ -74,12 +80,14 @@ def list_tasks():
 
 @tasks.post("/tasks")
 def create_task():
-    fields = read_task_fields({"title"}, required={"title"})
+    fields = read_task_fields({"title", "label_id"}, required={"title"})
+    label_id = fields.get("label_id")
     connection = get_db()
     with connection:
+        validate_task_label(connection, label_id)
         cursor = connection.execute(
-            "INSERT INTO tasks (profile_id, title) VALUES (?, ?)",
-            (g.profile_id, fields["title"]),
+            "INSERT INTO tasks (profile_id, title, label_id) VALUES (?, ?, ?)",
+            (g.profile_id, fields["title"], label_id),
         )
         task = serialize_task(owned_task(connection, cursor.lastrowid))
     return jsonify(task), 201
@@ -87,15 +95,18 @@ def create_task():
 
 @tasks.patch("/tasks/<int:task_id>")
 def update_task(task_id):
-    fields = read_task_fields({"title", "completed"})
+    fields = read_task_fields({"title", "completed", "label_id"})
     if not 0 < task_id < 2**63:
         abort(404, description="Task not found.")
     connection = get_db()
     with connection:
+        validate_task_label(connection, fields.get("label_id"))
         connection.execute(
-            "UPDATE tasks SET title = COALESCE(?, title), completed = COALESCE(?, completed) "
+            "UPDATE tasks SET title = COALESCE(?, title), completed = COALESCE(?, completed), "
+            "label_id = CASE WHEN ? THEN ? ELSE label_id END "
             "WHERE id = ? AND profile_id = ?",
-            (fields.get("title"), fields.get("completed"), task_id, g.profile_id),
+            (fields.get("title"), fields.get("completed"), "label_id" in fields,
+             fields.get("label_id"), task_id, g.profile_id),
         )
         task = serialize_task(owned_task(connection, task_id))
     return jsonify(task)

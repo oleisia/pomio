@@ -1,8 +1,14 @@
 import secrets
 
-from flask import session
+from flask import current_app, g, jsonify, session
 
 from db import get_db
+
+
+def resolve_api_profile():
+    if not current_app.secret_key:
+        return jsonify(error="Set POMIO_SECRET_KEY before starting Pomio."), 503
+    g.profile_id = get_or_create_profile()
 
 
 def get_or_create_profile():

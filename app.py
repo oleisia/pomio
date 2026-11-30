@@ -4,6 +4,7 @@ from datetime import timedelta
 from flask import Flask, abort, render_template
 
 import db
+from labels import labels
 from profiles import get_or_create_profile
 from tasks import tasks
 
@@ -18,6 +19,7 @@ app.config.update(
 )
 db.init_app(app)
 app.register_blueprint(tasks)
+app.register_blueprint(labels)
 
 @app.route("/")
 def home():

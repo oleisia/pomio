@@ -30,21 +30,44 @@
     </div>
     <section aria-labelledby="tasks-heading">
       <h2 id="tasks-heading">Tasks</h2>
-      <fieldset id="task-controls" aria-labelledby="tasks-heading" data-url="{{ url_for('tasks.list_tasks') }}" disabled>
-        <form id="task-form">
-          <label for="task-title">Task title</label>
-          <input id="task-title" required maxlength="200">
-          <button id="task-submit" type="submit">Add task</button>
-          <button id="task-cancel" type="button" hidden>Cancel edit</button>
-        </form>
-        <p id="task-empty" hidden>No tasks yet.</p>
-        <ul id="task-list"></ul>
-      </fieldset>
-      <p id="task-error" role="alert" hidden></p>
+      <div class="task-tabs" role="tablist" aria-label="Task management">
+        <button id="tasks-tab" type="button" role="tab" aria-selected="true" aria-controls="tasks-panel">Tasks</button>
+        <button id="labels-tab" type="button" role="tab" aria-selected="false" aria-controls="labels-panel" tabindex="-1">Labels</button>
+      </div>
+      <div id="tasks-panel" role="tabpanel" aria-labelledby="tasks-tab">
+        <fieldset id="task-controls" aria-labelledby="tasks-tab" data-url="{{ url_for('tasks.list_tasks') }}" disabled>
+          <form id="task-form">
+            <label for="task-title">Task title</label>
+            <input id="task-title" required maxlength="200">
+            <label for="task-label">Label</label>
+            <select id="task-label" disabled><option value="">No label</option></select>
+            <button id="task-submit" type="submit">Add task</button>
+            <button id="task-cancel" type="button" hidden>Cancel edit</button>
+          </form>
+          <p id="task-empty" hidden>No tasks yet.</p>
+          <ul id="task-list"></ul>
+        </fieldset>
+        <p id="task-error" role="alert" hidden></p>
+      </div>
+      <div id="labels-panel" role="tabpanel" aria-labelledby="labels-tab" hidden>
+        <fieldset id="label-controls" aria-labelledby="labels-tab" data-url="{{ url_for('labels.list_labels') }}" disabled>
+          <form id="label-form">
+            <label for="label-name">Label name</label>
+            <input id="label-name" required maxlength="40">
+            <label for="label-color">Color</label>
+            <input id="label-color" type="color" value="#3366ff">
+            <button id="label-submit" type="submit">Add label</button>
+            <button id="label-cancel" type="button" hidden>Cancel edit</button>
+          </form>
+          <p id="label-count" role="status"></p>
+          <ul id="label-list"></ul>
+        </fieldset>
+        <p id="label-error" role="alert" hidden></p>
+      </div>
     </section>
   </main>
 
   <script src="{{ url_for('static', filename='js/timer.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/tasks.js') }}"></script>
+  <script type="module" src="{{ url_for('static', filename='js/tasks.js') }}"></script>
 </body>
 </html>
