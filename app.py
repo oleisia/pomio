@@ -5,6 +5,7 @@ from flask import Flask, abort, render_template
 
 import db
 from profiles import get_or_create_profile
+from tasks import tasks
 
 app = Flask(__name__)
 app.config.update(
@@ -16,6 +17,7 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=timedelta(days=365),
 )
 db.init_app(app)
+app.register_blueprint(tasks)
 
 @app.route("/")
 def home():
