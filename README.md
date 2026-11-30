@@ -131,8 +131,8 @@ The API uses the existing `pomio_session` cookie to identify the profile.
 | Method and path | JSON request body | Successful response |
 | --- | --- | --- |
 | `GET /tasks` | None | `200` and a list of tasks |
-| `POST /tasks` | `{"title":"Practice demo"}` | `201` and the created task |
-| `PATCH /tasks/<id>` | `{"title":"Rehearse demo"}`, `{"completed":true}`, or both fields | `200` and the updated task |
+| `POST /tasks` | `{"title":"Practice demo"}` with optional `label_id` | `201` and the created task |
+| `PATCH /tasks/<id>` | One or more of `title`, `completed`, and `label_id` | `200` and the updated task |
 | `DELETE /tasks/<id>` | None | `204` with an empty body |
 
 Titles are trimmed and must contain 1 to 200 characters. Send JSON with
@@ -140,15 +140,43 @@ Titles are trimmed and must contain 1 to 200 characters. Send JSON with
 return `400`. Editing or deleting a missing task or a task belonging to
 another profile returns `404`.
 
+Every task response includes `label_id`. Supply a positive integer for a label
+from the current profile, or `null` for no label. A PATCH with `"label_id": null`
+removes the label. Omitting `label_id` from a PATCH preserves the assignment.
+An invalid, missing, or foreign label ID supplied for assignment returns `400`.
+
+### Task labels
+
+Open the **Labels** tab to add, rename, recolor, or delete a label using the
+color picker. A profile can have up to 10 labels. In the **Tasks** tab, choose
+a label while adding or editing a task, or choose **No label** to remove it.
+Each assigned label appears as a named color chip. The same browser profile
+loads its labels and assignments on refresh. Deleting a label clears it from
+every assigned task and keeps the tasks.
+
+| Method and path | JSON request body | Successful response |
+| --- | --- | --- |
+| `GET /labels` | None | `200` and an array of labels |
+| `POST /labels` | `{"name":"Study","color":"#3366ff"}` | `201` and the created label |
+| `PATCH /labels/<id>` | `name`, `color`, or both | `200` and the updated label |
+| `DELETE /labels/<id>` | None | `204` with an empty body |
+
+Each label contains `id`, `name`, and `color`. Names are trimmed and must be
+1 to 40 characters long. Colors must use six-digit `#RRGGBB` hex format and
+are stored in lowercase. Invalid bodies return `400`. A label outside the
+current profile or an unknown label ID returns `404` on edit or delete.
+Creating an eleventh label returns `409`. Error responses include an `error`
+message. The existing SQLite schema already supports labels.
+
 ### Classroom walkthrough for task creation
 
 1. In `templates/index.html`, show `#task-form` and `#task-title`. Add a task
    with the browser Network panel open and select the `POST /tasks` request.
-2. In `static/js/tasks.js`, show `saveTask()` calling `requestTasks()`.
-   `fetch()` sends the title as JSON and the browser includes its session
-   cookie on the same-origin request.
-3. In `app.py`, show `app.register_blueprint(tasks)`. In `tasks.py`, show
-   `resolve_task_profile()` calling `profiles.py`'s `get_or_create_profile()`
+2. In `static/js/tasks.js`, show `saveTask()` calling `requestTasks()` and
+   `requestJson()`. `fetch()` sends the form data as JSON and the browser
+   includes its session cookie on the same-origin request.
+3. In `app.py`, show `app.register_blueprint(tasks)`. In `profiles.py`, show
+   `resolve_api_profile()` calling `get_or_create_profile()`
    to resolve the signed session to a SQLite profile.
 4. In `tasks.py`, show `create_task()` calling `read_task_fields()` and
    `db.py`'s `get_db()`. The parameterized `INSERT` writes to the `tasks`
@@ -177,7 +205,7 @@ missing tables while preserving existing rows. Changes to existing tables will
 require migrations. Git ignores the instance directory. The browser timer
 still manages its countdown and cycle in the page.
 
-Run the database, profile, and task tests with your virtual environment's Python:
+Run the database, profile, task, and label tests with your virtual environment's Python:
 
 ```sh
 python -m unittest discover -s tests
@@ -191,10 +219,12 @@ pomio/
 ├── db.py                  # SQLite connection lifecycle and CLI command
 ├── profiles.py            # Anonymous profile lookup and creation
 ├── tasks.py               # Profile-scoped task API
+├── labels.py              # Profile-scoped label API
 ├── schema.sql             # SQLite tables and constraints
 ├── tests/test_db.py       # Database initialization tests
 ├── tests/test_profiles.py # Browser profile and cookie tests
 ├── tests/test_tasks.py    # Task CRUD, validation, and profile isolation tests
+├── tests/test_labels.py   # Label CRUD, limits, isolation, and task assignments
 ├── requirements.txt       # Python dependencies
 ├── start.sh               # Render startup and database initialization
 ├── .gitignore             # Files Git should leave out
@@ -206,6 +236,7 @@ pomio/
     └── js/
         ├── timer.js       # Pomodoro timer and session cycle
         ├── tasks.js       # Task panel and API requests
+        ├── labels.js      # Label panel and color chips
         └── app.js         # Preserved original starter script (unused)
 ```
 

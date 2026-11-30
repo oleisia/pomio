@@ -62,3 +62,30 @@ main {
 .cycle-indicators .completed {
   background: currentColor;
 }
+
+.task-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.task-tabs [aria-selected="true"] {
+  font-weight: bold;
+  border-bottom-color: currentColor;
+}
+
+.label-chip {
+  display: inline-block;
+  padding: 0 0.4em;
+  border: 1px solid currentColor;
+  border-radius: 0.25em;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.label-chip-color {
+  display: inline-block;
+  width: 0.65em;
+  height: 0.65em;
+  border: 1px solid currentColor;
+}
