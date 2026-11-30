@@ -67,9 +67,39 @@ Generate a key for macOS or Linux with
 
 Open http://localhost:5001 in your browser. Use the same hostname on return
 visits so the browser sends the same cookie. Press Ctrl+C to stop the server.
-For production, supply `POMIO_SECRET_KEY` through the deployment environment,
-serve over HTTPS, and leave `POMIO_COOKIE_SECURE` unset so cookies are sent
-only over HTTPS. The built-in Flask server is for local development.
+The built-in Flask server is for local development. Use the Render startup
+command below for the hosted demo.
+
+## Deploy the checkpoint on Render
+
+1. In the Render dashboard, select **New → Web Service** and connect the
+   Pomio GitHub repository. Select the branch containing the deployment changes.
+   Choose the **Python 3** runtime and the **Free** instance type. Leave
+   **Root Directory** blank to build from the repository root.
+2. Enter these commands in the service settings.
+
+   | Setting | Value |
+   | --- | --- |
+   | Build Command | `pip install -r requirements.txt` |
+   | Start Command | `sh start.sh` |
+
+3. Under **Environment Variables**, add `POMIO_SECRET_KEY` with a stable,
+   randomly generated secret. Generate it locally with
+   `python -c "import secrets; print(secrets.token_hex(32))"` and paste the
+   output into Render. Render supplies `PORT` automatically. The startup
+   script sets `FLASK_DEBUG=0` and `POMIO_COOKIE_SECURE=1`.
+4. Deploy and open the `https://<service-name>.onrender.com` URL. Start the
+   timer, add a task, then refresh the page to confirm the task is still there.
+
+`start.sh` runs `python -m flask --app app init-db` before launching Gunicorn
+on `0.0.0.0:$PORT`. If initialization fails, startup stops. Initialization
+creates missing tables in `instance/pomio.sqlite3` and preserves existing rows
+when run against the same database file.
+
+Render's Free web service uses an ephemeral filesystem. The SQLite file and
+demo data are lost on redeploy, restart, or idle spin-down. SQLite is temporary
+checkpoint storage. Supabase PostgreSQL integration remains a final project
+milestone. [Render Free service limits](https://render.com/docs/free)
 
 ## Anonymous browser profiles
 
@@ -166,6 +196,7 @@ pomio/
 ├── tests/test_profiles.py # Browser profile and cookie tests
 ├── tests/test_tasks.py    # Task CRUD, validation, and profile isolation tests
 ├── requirements.txt       # Python dependencies
+├── start.sh               # Render startup and database initialization
 ├── .gitignore             # Files Git should leave out
 ├── README.md              # Project and setup instructions
 ├── templates/
