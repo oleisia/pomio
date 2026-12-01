@@ -7,7 +7,8 @@ from app import app
 from db import get_db, init_db
 
 
-DEFAULTS = {"focus_length": 25, "short_break": 5, "long_break": 15}
+TIMER_DEFAULTS = {"focus_length": 25, "short_break": 5, "long_break": 15}
+DEFAULTS = {**TIMER_DEFAULTS, "background": "sakura-garden"}
 
 
 class SettingsTests(unittest.TestCase):
@@ -34,14 +35,14 @@ class SettingsTests(unittest.TestCase):
         preferences = {"focus_length": 120, "short_break": 1, "long_break": 30}
         response = self.client.patch("/settings", json=preferences)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json(), preferences)
+        self.assertEqual(response.get_json(), {**DEFAULTS, **preferences})
 
         cookie_name = app.config["SESSION_COOKIE_NAME"]
         refreshed = app.test_client()
         refreshed.set_cookie(cookie_name, self.client.get_cookie(cookie_name).value)
         self.assertEqual(refreshed.get("/").status_code, 200)
-        self.assertEqual(refreshed.get("/settings").get_json(), preferences)
-        self.assertEqual(refreshed.patch("/settings", json=DEFAULTS).get_json(), DEFAULTS)
+        self.assertEqual(refreshed.get("/settings").get_json(), {**DEFAULTS, **preferences})
+        self.assertEqual(refreshed.patch("/settings", json=TIMER_DEFAULTS).get_json(), DEFAULTS)
         self.assertEqual(refreshed.get("/settings").get_json(), DEFAULTS)
 
     def test_partial_updates_preserve_other_preferences_and_settings_columns(self):
@@ -92,3 +93,39 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(self.client.get("/settings").get_json(), DEFAULTS)
         self.assertEqual(self.client.patch("/settings", json={"long_break": 20}).get_json(), {**DEFAULTS, "long_break": 20})
         self.assertEqual(self.client.get("/settings").get_json()["long_break"], 20)
+
+    def test_background_persists_and_timer_updates_do_not_overwrite_it(self):
+        self.client.patch("/settings", json={"focus_length": 45})
+        for identifier in ("forest-retreat", "sakura-garden", "golden-hour", "midnight"):
+            with self.subTest(background=identifier):
+                response = self.client.patch("/settings", json={"background": identifier})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.get_json(), {**DEFAULTS, "focus_length": 45, "background": identifier})
+
+        cookie_name = app.config["SESSION_COOKIE_NAME"]
+        refreshed = app.test_client()
+        refreshed.set_cookie(cookie_name, self.client.get_cookie(cookie_name).value)
+        page = refreshed.get("/")
+        self.assertEqual(page.status_code, 200)
+        for name in (b"Sakura Garden", b"Forest Retreat", b"Golden Hour", b"Midnight"):
+            self.assertIn(name, page.data)
+        expected = {**DEFAULTS, "focus_length": 45, "background": "midnight"}
+        self.assertEqual(refreshed.get("/settings").get_json(), expected)
+        restored = refreshed.patch("/settings", json=TIMER_DEFAULTS)
+        self.assertEqual(restored.get_json(), {**DEFAULTS, "background": "midnight"})
+
+    def test_invalid_backgrounds_do_not_change_any_settings(self):
+        for identifier in (None, True, 4, [], {}, "Midnight", "https://example.com/theme.gif"):
+            with self.subTest(background=identifier):
+                response = self.client.patch("/settings", json={"background": identifier, "focus_length": 45})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("background", response.get_json()["error"])
+        self.assertEqual(self.client.get("/settings").get_json(), DEFAULTS)
+
+    def test_backgrounds_are_profile_scoped(self):
+        self.assertEqual(self.client.patch("/settings", json={"background": "forest-retreat"}).status_code, 200)
+        other = app.test_client()
+        self.assertEqual(other.get("/settings").get_json(), DEFAULTS)
+        self.assertEqual(other.patch("/settings", json={"background": "golden-hour"}).status_code, 200)
+        self.assertEqual(self.client.get("/settings").get_json()["background"], "forest-retreat")
+        self.assertEqual(other.get("/settings").get_json()["background"], "golden-hour")

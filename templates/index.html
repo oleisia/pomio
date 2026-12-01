@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pomio</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/themes.css') }}">
 </head>
-<body>
+<body data-theme="{{ default_background }}">
+  <div id="background-media" aria-hidden="true"></div>
   <main>
     <h1>Pomio</h1>
     <p>A free, customizable Pomodoro focus dashboard.</p>
@@ -81,6 +83,34 @@
       </form>
       <p id="settings-status" role="status">Loading timer preferences…</p>
       <p id="settings-error" role="alert" hidden></p>
+      <form id="background-settings">
+        <fieldset id="background-controls" disabled>
+          <legend>Background</legend>
+          <div class="background-options">
+            {% for identifier, theme in themes.items() %}
+            <label class="background-option">
+              <input type="radio" name="background" value="{{ identifier }}"{% if identifier == default_background %} checked{% endif %}>
+              <span class="background-thumbnail" data-theme="{{ identifier }}" aria-hidden="true">
+                {% if theme.thumbnail %}<img src="{{ url_for('static', filename=theme.thumbnail) }}" alt="">{% endif %}
+              </span>
+              <span>{{ theme.name }}</span>
+            </label>
+            {% if theme.asset %}
+            <template id="background-{{ identifier }}" data-kind="{{ theme.kind }}">
+              {% if theme.kind == 'video' %}
+              <video src="{{ url_for('static', filename=theme.asset) }}" autoplay muted loop playsinline></video>
+              {% elif theme.kind in ('image', 'gif') %}
+              <img src="{{ url_for('static', filename=theme.asset) }}" alt="">
+              {% endif %}
+            </template>
+            {% endif %}
+            {% endfor %}
+          </div>
+          <button id="save-background" type="submit" disabled>Save background</button>
+        </fieldset>
+      </form>
+      <p id="background-status" role="status">Loading saved background…</p>
+      <p id="background-error" role="alert" hidden></p>
     </section>
   </main>
 

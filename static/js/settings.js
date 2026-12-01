@@ -1,4 +1,5 @@
 import { applyTimerPreferences } from "./timer.js";
+import { setupBackgroundSettings } from "./backgrounds.js";
 
 const form = document.querySelector("#timer-settings");
 const controls = document.querySelector("#settings-controls");
@@ -35,9 +36,9 @@ async function requestPreferences(preferences) {
   return response.json();
 }
 
-async function loadPreferences() {
+async function loadPreferences(initialPreferences) {
   try {
-    showPreferences(await requestPreferences());
+    showPreferences(await initialPreferences);
     controls.disabled = false;
     status.textContent = "";
   } catch (error) {
@@ -70,4 +71,6 @@ form.addEventListener("submit", (event) => {
 
 restoreButton.addEventListener("click", () => savePreferences(defaults, "Default durations restored."));
 
-loadPreferences();
+const initialPreferences = requestPreferences();
+loadPreferences(initialPreferences);
+setupBackgroundSettings(initialPreferences, requestPreferences);
