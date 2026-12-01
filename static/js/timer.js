@@ -1,12 +1,13 @@
-const durationMinutes = { focus: 25, shortBreak: 5, longBreak: 15 };
 const modeLabels = { focus: "Focus", shortBreak: "Short break", longBreak: "Long break" };
 const sessionsPerCycle = 4;
 
+let durationMinutes = null;
 let currentMode = "focus";
 let completedFocusSessions = 0;
-let remainingMs = durationMinutes[currentMode] * 60 * 1000;
+let remainingMs = 0;
 let endTimeMs = null;
 let intervalId = null;
+let sessionStarted = false;
 
 const timerDisplay = document.querySelector("#timer-display");
 const startButton = document.querySelector("#start-timer");
@@ -22,6 +23,7 @@ function startTimer() {
     return;
   }
 
+  sessionStarted = true;
   endTimeMs = Date.now() + remainingMs;
   intervalId = setInterval(updateCountdown, 250);
   renderTimer();
@@ -60,8 +62,23 @@ function pauseTimer() {
 
 function resetTimer() {
   stopCountdown();
+  sessionStarted = false;
+  if (durationMinutes === null) {
+    return;
+  }
   remainingMs = durationMinutes[currentMode] * 60 * 1000;
   renderTimer();
+}
+
+export function applyTimerPreferences(preferences) {
+  durationMinutes = {
+    focus: preferences.focus_length,
+    shortBreak: preferences.short_break,
+    longBreak: preferences.long_break,
+  };
+  if (!sessionStarted) {
+    resetTimer();
+  }
 }
 
 function selectMode(mode) {
@@ -119,4 +136,3 @@ modeButtons.forEach((button) => {
     }
   });
 });
-renderTimer();

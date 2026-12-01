@@ -1,7 +1,10 @@
+import { createLabelChip, setupLabels } from "./labels.js";
+
 (() => {
   const controls = document.querySelector("#task-controls");
   const form = document.querySelector("#task-form");
   const titleInput = document.querySelector("#task-title");
+  const labelInput = document.querySelector("#task-label");
   const submitButton = document.querySelector("#task-submit");
   const cancelButton = document.querySelector("#task-cancel");
   const list = document.querySelector("#task-list");
@@ -9,13 +12,14 @@
   const errorMessage = document.querySelector("#task-error");
   const activeTaskDisplay = document.querySelector("#active-task");
   const tasksUrl = controls.dataset.url;
+  const tabs = [...document.querySelectorAll(".task-tabs [role=tab]")];
 
   let tasks = [];
   let activeTaskId = null;
   let editingTaskId = null;
+  let labels = [];
 
-  async function requestTasks(method = "GET", id = null, data) {
-    const url = id === null ? tasksUrl : `${tasksUrl}/${id}`;
+  async function requestJson(url, method = "GET", data) {
     const options = { method, cache: "no-store" };
     if (data !== undefined) {
       options.headers = { "Content-Type": "application/json" };
@@ -24,11 +28,47 @@
     const response = await fetch(url, options);
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      throw new Error(body.error || `Task request failed (${response.status}).`);
+      throw new Error(body.error || `Request failed (${response.status}).`);
     }
     if (response.status !== 204) {
       return response.json();
     }
+  }
+
+  function requestTasks(method = "GET", id = null, data) {
+    return requestJson(id === null ? tasksUrl : `${tasksUrl}/${id}`, method, data);
+  }
+
+  function setTabsBusy(busy) {
+    for (const tab of tabs) {
+      tab.disabled = busy;
+    }
+  }
+
+  function openTab(index) {
+    for (const [position, tab] of tabs.entries()) {
+      const selected = position === index;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
+    }
+    tabs[index].focus();
+  }
+
+  function updateTaskLabels(savedLabels, deletedId) {
+    const editingTask = tasks.find((task) => task.id === editingTaskId);
+    const selected = labelInput.disabled ? String(editingTask?.label_id ?? "") : labelInput.value;
+    labels = savedLabels;
+    if (deletedId !== undefined) {
+      tasks = tasks.map((task) => task.label_id === deletedId ? { ...task, label_id: null } : task);
+    }
+    labelInput.replaceChildren(new Option("No label", ""));
+    for (const label of labels) {
+      labelInput.add(new Option(label.name, String(label.id)));
+    }
+    labelInput.value = labels.some((label) => String(label.id) === selected) ? selected : "";
+    labelInput.disabled = false;
+    renderTasks();
   }
 
   function setTaskError(message = "") {
@@ -46,6 +86,7 @@
   function editTask(task) {
     editingTaskId = task.id;
     titleInput.value = task.title;
+    labelInput.value = labels.some((label) => label.id === task.label_id) ? String(task.label_id) : "";
     submitButton.textContent = "Save task";
     cancelButton.hidden = false;
     titleInput.focus();
@@ -53,6 +94,7 @@
 
   async function changeTasks(change) {
     controls.disabled = true;
+    setTabsBusy(true);
     setTaskError();
     try {
       await change();
@@ -61,6 +103,7 @@
     } finally {
       renderTasks();
       controls.disabled = false;
+      setTabsBusy(false);
     }
   }
 
@@ -105,7 +148,12 @@
           resetTaskForm();
         }
       }));
-      item.append(label, " ", select, " ", edit, " ", remove);
+      item.append(label, " ");
+      const assignedLabel = labels.find((entry) => entry.id === task.label_id);
+      if (assignedLabel) {
+        item.append(createLabelChip(assignedLabel), " ");
+      }
+      item.append(select, " ", edit, " ", remove);
       list.append(item);
     }
   }
@@ -118,12 +166,16 @@
       titleInput.focus();
       return;
     }
+    const fields = { title };
+    if (!labelInput.disabled) {
+      fields.label_id = labelInput.value ? Number(labelInput.value) : null;
+    }
     return changeTasks(async () => {
       if (editingTaskId === null) {
-        const created = await requestTasks("POST", null, { title });
+        const created = await requestTasks("POST", null, fields);
         tasks.push(created);
       } else {
-        const updated = await requestTasks("PATCH", editingTaskId, { title });
+        const updated = await requestTasks("PATCH", editingTaskId, fields);
         tasks = tasks.map((task) => task.id === updated.id ? updated : task);
       }
       resetTaskForm();
@@ -142,5 +194,16 @@
 
   form.addEventListener("submit", saveTask);
   cancelButton.addEventListener("click", resetTaskForm);
-  loadTasks();
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener("click", () => openTab(index));
+    tab.addEventListener("keydown", (event) => {
+      const target = { ArrowLeft: 1 - index, ArrowRight: 1 - index, Home: 0, End: 1 }[event.key];
+      if (target !== undefined) {
+        event.preventDefault();
+        openTab(target);
+      }
+    });
+  }
+  // Load tasks first so the first API call can establish a session if needed.
+  loadTasks().then(() => setupLabels(requestJson, updateTaskLabels, setTabsBusy));
 })();
