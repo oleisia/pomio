@@ -3,6 +3,7 @@ import secrets
 from flask import current_app, g, jsonify, session
 
 from db import get_db
+from themes import DEFAULT_BACKGROUND
 
 
 def resolve_api_profile():
@@ -32,7 +33,10 @@ def get_or_create_profile():
             )
             if inserted.rowcount == 1:
                 break
-        connection.execute("INSERT INTO settings (profile_id) VALUES (?)", (profile_id,))
+        connection.execute(
+            "INSERT INTO settings (profile_id, background) VALUES (?, ?)",
+            (profile_id, DEFAULT_BACKGROUND),
+        )
 
     session["profile_id"] = profile_id
     session.permanent = True

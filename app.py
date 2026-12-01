@@ -8,6 +8,7 @@ from labels import labels
 from profiles import get_or_create_profile
 from settings import DEFAULT_TIMER_PREFERENCES, settings
 from tasks import tasks
+from themes import DEFAULT_BACKGROUND, THEMES
 
 app = Flask(__name__)
 app.config.update(
@@ -28,7 +29,10 @@ def home():
     if not app.secret_key:
         abort(503, description="Set POMIO_SECRET_KEY before starting Pomio.")
     get_or_create_profile()
-    return render_template("index.html", timer_defaults=DEFAULT_TIMER_PREFERENCES)
+    return render_template(
+        "index.html", timer_defaults=DEFAULT_TIMER_PREFERENCES,
+        default_background=DEFAULT_BACKGROUND, themes=THEMES,
+    )
 
 if __name__ == "__main__":
     app.run()

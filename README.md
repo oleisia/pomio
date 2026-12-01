@@ -201,13 +201,30 @@ are maintained in the page and start over on refresh.
 
 | Method and path | Request | Successful response |
 | --- | --- | --- |
-| `GET /settings` | No body | `200` and the current timer preferences |
-| `PATCH /settings` | JSON with one or more of `focus_length`, `short_break`, and `long_break` | `200` and all three saved durations |
+| `GET /settings` | No body | `200` with the current durations and background |
+| `PATCH /settings` | JSON with one or more of `focus_length`, `short_break`, `long_break`, and `background` | `200` with all saved preferences |
 
 For example, send `{"focus_length": 45}` with `Content-Type: application/json`
 to change only the focus duration. The signed `pomio_session` cookie determines
 the profile. Invalid durations, unsupported fields, and empty bodies return
 `400` with an `error` message. The existing `settings` table requires no migration.
+
+### Backgrounds
+
+In **Settings → Background**, select a thumbnail to preview it immediately.
+Choose **Save background** to keep it on refresh. The timer settings and
+**Restore defaults** button leave the background unchanged.
+
+New profiles start with Sakura Garden. Existing profiles with a missing or
+unrecognized background also see Sakura Garden. Send a partial update such as
+`{"background":"midnight"}` to change only the background. The accepted IDs
+are `sakura-garden`, `forest-retreat`, `golden-hour`, and `midnight`.
+Other values return `400`.
+
+The four initial themes use local CSS gradients in `static/css/themes.css`.
+The registry in `themes.py` also accepts local assets under `static/` via
+`kind` (`image`, `gif`, or `video`), `asset`, and an optional static
+`thumbnail`. Animated assets are skipped when reduced motion is enabled.
 
 ## Initialize the local database
 
