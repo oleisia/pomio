@@ -4,7 +4,9 @@ from datetime import timedelta
 from flask import Flask, abort, render_template
 
 import db
+from labels import labels
 from profiles import get_or_create_profile
+from settings import DEFAULT_TIMER_PREFERENCES, settings
 from tasks import tasks
 
 app = Flask(__name__)
@@ -18,13 +20,15 @@ app.config.update(
 )
 db.init_app(app)
 app.register_blueprint(tasks)
+app.register_blueprint(labels)
+app.register_blueprint(settings)
 
 @app.route("/")
 def home():
     if not app.secret_key:
         abort(503, description="Set POMIO_SECRET_KEY before starting Pomio.")
     get_or_create_profile()
-    return render_template("index.html")
+    return render_template("index.html", timer_defaults=DEFAULT_TIMER_PREFERENCES)
 
 if __name__ == "__main__":
     app.run()
