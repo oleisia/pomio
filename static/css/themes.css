@@ -1,74 +1,79 @@
-/* The same colors are used for page backgrounds and their thumbnails. */
 [data-theme="sakura-garden"] {
-  --theme-background: radial-gradient(ellipse at 20% 15%, #fff2e5, transparent 55%),
-    linear-gradient(155deg, #f3b5ca, #e1a3bf 56%, #a477a3);
+  --scenery: url("../art/sakura-garden.svg");
+  --scenery-color: #b99ac1;
 }
-
 [data-theme="forest-retreat"] {
-  --theme-background: radial-gradient(ellipse at 45% 0%, #d9eeb0, transparent 60%),
-    linear-gradient(145deg, #91b879, #47745c 62%, #24473e);
+  --scenery: url("../art/forest-retreat.svg");
+  --scenery-color: #a2c0ad;
 }
-
 [data-theme="golden-hour"] {
-  --theme-background: radial-gradient(circle at 72% 32%, #fff0ad, transparent 24%),
-    linear-gradient(165deg, #f9cd91, #e68e68 63%, #a94e68);
+  --scenery: url("../art/golden-hour.svg");
+  --scenery-color: #a579a6;
 }
-
 [data-theme="midnight"] {
-  --theme-background: radial-gradient(ellipse at 55% 20%, #505487, transparent 65%),
-    linear-gradient(160deg, #262c57, #171e3c 64%, #101528);
+  --scenery: url("../art/midnight.svg");
+  --scenery-color: #1b233f;
 }
 
-body[data-theme] {
-  background-image: var(--theme-background);
-  background-attachment: fixed;
-}
-
-#background-media {
+body::before {
+  content: "";
   position: fixed;
   inset: 0;
   pointer-events: none;
+  background: var(--scenery-color) var(--scenery) center / cover no-repeat;
 }
 
-#background-media > *,
-.background-thumbnail img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
+#background-media, .ambient-petals { position: fixed; inset: 0; pointer-events: none; }
+#background-media > *, .background-thumbnail img { width: 100%; height: 100%; object-fit: cover; }
 
-body[data-theme] > main {
-  position: relative;
+.ambient-petals { overflow: hidden; }
+.ambient-petals i {
+  position: absolute;
+  top: -1rem;
+  left: 14%;
+  width: .65rem;
+  height: .45rem;
+  background: #ffd0dc;
+  clip-path: polygon(0 25%, 25% 25%, 25% 0, 75% 0, 75% 25%, 100% 25%, 100% 75%, 75% 75%, 75% 100%, 25% 100%, 25% 75%, 0 75%);
+  animation: petals-fall 16s linear -6s infinite;
+}
+.ambient-petals i:nth-child(2) { left: 76%; animation-duration: 20s; animation-delay: -13s; }
+.ambient-petals i:nth-child(3) { left: 89%; animation-duration: 18s; animation-delay: -2s; }
+body:not([data-theme="sakura-garden"]) .ambient-petals { display: none; }
+@keyframes petals-fall {
+  from { transform: translate(0, -1rem) rotate(0); }
+  to { transform: translate(8vw, 104vh) rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ambient-petals { display: none; }
 }
 
 .background-options {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .55rem;
+  margin-bottom: .75rem;
 }
-
 .background-option {
   display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 0.25rem;
-  width: 6.5rem;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: .35rem;
+  padding: .35rem;
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  background: #fffaf3;
+  font-size: .78rem;
+  font-weight: 650;
   cursor: pointer;
 }
-
+.background-option:has(input:checked) { border-color: var(--berry); background: #f6e1e8; }
 .background-thumbnail {
-  display: block;
-  width: 5.75rem;
-  height: 3.25rem;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
-  border: 1px solid currentColor;
-  border-radius: 0.25rem;
-  background-image: var(--theme-background);
+  border-radius: .4rem;
+  background: var(--scenery-color) var(--scenery) center / cover no-repeat;
 }
-
-.background-option input:checked + .background-thumbnail {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
+.background-option input { grid-column: 1; grid-row: 2; margin: .15rem 0; }

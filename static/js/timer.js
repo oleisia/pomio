@@ -8,8 +8,10 @@ let remainingMs = 0;
 let endTimeMs = null;
 let intervalId = null;
 let sessionStarted = false;
+let sessionLengthMs = 0;
 
 const timerDisplay = document.querySelector("#timer-display");
+const timerProgress = document.querySelector("#timer-progress");
 const startButton = document.querySelector("#start-timer");
 const pauseButton = document.querySelector("#pause-timer");
 const resetButton = document.querySelector("#reset-timer");
@@ -26,7 +28,11 @@ function startTimer() {
   sessionStarted = true;
   endTimeMs = Date.now() + remainingMs;
   intervalId = setInterval(updateCountdown, 250);
+  const moveFocus = document.activeElement === startButton;
   renderTimer();
+  if (moveFocus) {
+    pauseButton.focus();
+  }
 }
 
 function stopCountdown() {
@@ -57,7 +63,11 @@ function pauseTimer() {
     return;
   }
   stopCountdown();
+  const moveFocus = document.activeElement === pauseButton;
   renderTimer();
+  if (moveFocus) {
+    startButton.focus();
+  }
 }
 
 function resetTimer() {
@@ -66,7 +76,8 @@ function resetTimer() {
   if (durationMinutes === null) {
     return;
   }
-  remainingMs = durationMinutes[currentMode] * 60 * 1000;
+  sessionLengthMs = durationMinutes[currentMode] * 60 * 1000;
+  remainingMs = sessionLengthMs;
   renderTimer();
 }
 
@@ -120,9 +131,12 @@ function renderTimer() {
   const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
   const seconds = String(totalSeconds % 60).padStart(2, "0");
   timerDisplay.textContent = `${minutes}:${seconds}`;
+  const percentElapsed = 100 * (1 - remainingMs / sessionLengthMs);
+  timerProgress?.setAttribute("stroke-dashoffset", percentElapsed.toFixed(2));
 
   const isRunning = intervalId !== null;
   startButton.disabled = isRunning || remainingMs === 0;
+  startButton.textContent = sessionStarted && !isRunning ? "Resume" : "Start";
   pauseButton.disabled = !isRunning;
 }
 

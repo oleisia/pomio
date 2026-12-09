@@ -115,7 +115,7 @@ import { createLabelChip, setupLabels } from "./labels.js";
     return button;
   }
 
-  function renderTasks() {
+  function renderTasks(focusTaskId = null) {
     const activeTask = tasks.find((task) => task.id === activeTaskId && !task.completed);
     activeTaskId = activeTask?.id ?? null;
     activeTaskDisplay.textContent = activeTask?.title ?? "None selected";
@@ -137,9 +137,10 @@ import { createLabelChip, setupLabels } from "./labels.js";
 
       const select = taskButton(task.id === activeTaskId ? "Clear active" : "Set active", () => {
         activeTaskId = task.id === activeTaskId ? null : task.id;
-        renderTasks();
+        renderTasks(task.id);
       });
       select.disabled = task.completed;
+      select.setAttribute("aria-pressed", String(task.id === activeTaskId));
       const edit = taskButton("Edit", () => editTask(task));
       const remove = taskButton("Delete", () => changeTasks(async () => {
         await requestTasks("DELETE", task.id);
@@ -155,6 +156,9 @@ import { createLabelChip, setupLabels } from "./labels.js";
       }
       item.append(select, " ", edit, " ", remove);
       list.append(item);
+      if (task.id === focusTaskId) {
+        select.focus();
+      }
     }
   }
 
