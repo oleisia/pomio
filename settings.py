@@ -1,6 +1,6 @@
 from flask import Blueprint, g, jsonify, request
 
-from db import get_db
+from db import execute, get_db, transaction
 from profiles import resolve_api_profile
 from themes import DEFAULT_BACKGROUND, THEMES
 
@@ -13,7 +13,8 @@ DEFAULT_SETTINGS = {**DEFAULT_TIMER_PREFERENCES, "background": DEFAULT_BACKGROUN
 
 
 def read_settings(connection):
-    row = connection.execute(
+    row = execute(
+        connection,
         "SELECT focus_length, short_break, long_break, background FROM settings WHERE profile_id = ?",
         (g.profile_id,),
     ).fetchone()
@@ -43,13 +44,15 @@ def update_settings():
             return jsonify(error=f"{name} must be a whole number from 1 to 120 minutes."), 400
 
     connection = get_db()
-    with connection:
+    with transaction(connection):
         # Profiles normally have a settings row. Fill it in if an older profile lacks one.
-        connection.execute(
+        execute(
+            connection,
             "INSERT INTO settings (profile_id, background) VALUES (?, ?) ON CONFLICT (profile_id) DO NOTHING",
             (g.profile_id, DEFAULT_BACKGROUND),
         )
-        connection.execute(
+        execute(
+            connection,
             "UPDATE settings SET focus_length = COALESCE(?, focus_length), "
             "short_break = COALESCE(?, short_break), long_break = COALESCE(?, long_break), "
             "background = COALESCE(?, background) "

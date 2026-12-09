@@ -2,7 +2,7 @@ import re
 
 from flask import Blueprint, abort, g, jsonify, request
 
-from db import get_db
+from db import execute, get_db, insert_id, transaction
 from profiles import resolve_api_profile
 
 
@@ -50,7 +50,8 @@ def read_label_fields(*, creating=False):
 
 
 def find_label(connection, profile_id, label_id):
-    return connection.execute(
+    return execute(
+        connection,
         "SELECT id, name, color FROM labels WHERE id = ? AND profile_id = ?",
         (label_id, profile_id),
     ).fetchone()
@@ -58,7 +59,8 @@ def find_label(connection, profile_id, label_id):
 
 @labels.get("/labels")
 def list_labels():
-    rows = get_db().execute(
+    rows = execute(
+        get_db(),
         "SELECT id, name, color FROM labels WHERE profile_id = ? ORDER BY id", (g.profile_id,)
     )
     return jsonify([dict(row) for row in rows])
@@ -68,16 +70,16 @@ def list_labels():
 def create_label():
     fields = read_label_fields(creating=True)
     connection = get_db()
-    with connection:
-        # Check the limit and insert in one write statement, even across workers.
-        cursor = connection.execute(
+    with transaction(connection, label_profile=g.profile_id):
+        label_id = insert_id(
+            connection,
             "INSERT INTO labels (profile_id, name, color) SELECT ?, ?, ? "
             "WHERE (SELECT count(*) FROM labels WHERE profile_id = ?) < ?",
             (g.profile_id, fields["name"], fields["color"], g.profile_id, MAX_LABELS),
         )
-        if cursor.rowcount == 0:
+        if label_id is None:
             abort(409, description=f"Each profile can have up to {MAX_LABELS} labels.")
-        label = dict(find_label(connection, g.profile_id, cursor.lastrowid))
+        label = dict(find_label(connection, g.profile_id, label_id))
     return jsonify(label), 201
 
 
@@ -87,8 +89,9 @@ def update_label(label_id):
         abort(404, description="Label not found.")
     fields = read_label_fields()
     connection = get_db()
-    with connection:
-        cursor = connection.execute(
+    with transaction(connection):
+        cursor = execute(
+            connection,
             "UPDATE labels SET name = COALESCE(?, name), color = COALESCE(?, color) "
             "WHERE id = ? AND profile_id = ?",
             (fields.get("name"), fields.get("color"), label_id, g.profile_id),
@@ -104,12 +107,14 @@ def delete_label(label_id):
     if not 0 < label_id < 2**63:
         abort(404, description="Label not found.")
     connection = get_db()
-    with connection:
-        connection.execute(
+    with transaction(connection, label_profile=g.profile_id):
+        execute(
+            connection,
             "UPDATE tasks SET label_id = NULL WHERE label_id = ? AND profile_id = ?",
             (label_id, g.profile_id),
         )
-        cursor = connection.execute(
+        cursor = execute(
+            connection,
             "DELETE FROM labels WHERE id = ? AND profile_id = ?", (label_id, g.profile_id)
         )
         if cursor.rowcount == 0:

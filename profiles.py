@@ -2,7 +2,7 @@ import secrets
 
 from flask import current_app, g, jsonify, session
 
-from db import get_db
+from db import execute, get_db, transaction
 from themes import DEFAULT_BACKGROUND
 
 
@@ -17,23 +17,26 @@ def get_or_create_profile():
     connection = get_db()
     profile_id = session.get("profile_id")
     if type(profile_id) is int and 0 < profile_id < 2**63:
-        existing_profile = connection.execute(
+        existing_profile = execute(
+            connection,
             "SELECT id FROM profiles WHERE id = ?", (profile_id,)
         ).fetchone()
         if existing_profile is not None:
             return profile_id
 
-    with connection:
+    with transaction(connection):
         while True:
-            # SQLite INTEGER keys are signed 64-bit values.
+            # Profile keys are signed 64-bit values.
             profile_id = secrets.randbelow(2**63 - 1) + 1
-            inserted = connection.execute(
+            inserted = execute(
+                connection,
                 "INSERT INTO profiles (id) VALUES (?) ON CONFLICT (id) DO NOTHING",
                 (profile_id,),
             )
             if inserted.rowcount == 1:
                 break
-        connection.execute(
+        execute(
+            connection,
             "INSERT INTO settings (profile_id, background) VALUES (?, ?)",
             (profile_id, DEFAULT_BACKGROUND),
         )

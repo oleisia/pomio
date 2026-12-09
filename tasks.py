@@ -1,6 +1,6 @@
 from flask import Blueprint, abort, g, jsonify, request
 
-from db import get_db
+from db import execute, get_db, insert_id, transaction
 from labels import find_label
 from profiles import resolve_api_profile
 
@@ -52,7 +52,8 @@ def serialize_task(row):
 def owned_task(connection, task_id):
     if not 0 < task_id < 2**63:
         abort(404, description="Task not found.")
-    row = connection.execute(
+    row = execute(
+        connection,
         f"SELECT {TASK_COLUMNS} FROM tasks WHERE id = ? AND profile_id = ?",
         (task_id, g.profile_id),
     ).fetchone()
@@ -63,15 +64,14 @@ def owned_task(connection, task_id):
 
 def validate_task_label(connection, label_id):
     if label_id is not None:
-        # Hold the write lock through assignment so the label cannot be deleted between checks.
-        connection.execute("BEGIN IMMEDIATE")
         if find_label(connection, g.profile_id, label_id) is None:
             abort(400, description="Choose an existing label from your profile.")
 
 
 @tasks.get("/tasks")
 def list_tasks():
-    rows = get_db().execute(
+    rows = execute(
+        get_db(),
         f"SELECT {TASK_COLUMNS} FROM tasks WHERE profile_id = ? ORDER BY id",
         (g.profile_id,),
     )
@@ -83,13 +83,14 @@ def create_task():
     fields = read_task_fields({"title", "label_id"}, required={"title"})
     label_id = fields.get("label_id")
     connection = get_db()
-    with connection:
+    with transaction(connection, label_profile=g.profile_id if label_id is not None else None):
         validate_task_label(connection, label_id)
-        cursor = connection.execute(
+        task_id = insert_id(
+            connection,
             "INSERT INTO tasks (profile_id, title, label_id) VALUES (?, ?, ?)",
             (g.profile_id, fields["title"], label_id),
         )
-        task = serialize_task(owned_task(connection, cursor.lastrowid))
+        task = serialize_task(owned_task(connection, task_id))
     return jsonify(task), 201
 
 
@@ -99,13 +100,16 @@ def update_task(task_id):
     if not 0 < task_id < 2**63:
         abort(404, description="Task not found.")
     connection = get_db()
-    with connection:
+    completed = int(fields["completed"]) if "completed" in fields else None
+    label_profile = g.profile_id if fields.get("label_id") is not None else None
+    with transaction(connection, label_profile=label_profile):
         validate_task_label(connection, fields.get("label_id"))
-        connection.execute(
+        execute(
+            connection,
             "UPDATE tasks SET title = COALESCE(?, title), completed = COALESCE(?, completed), "
             "label_id = CASE WHEN ? THEN ? ELSE label_id END "
             "WHERE id = ? AND profile_id = ?",
-            (fields.get("title"), fields.get("completed"), "label_id" in fields,
+            (fields.get("title"), completed, "label_id" in fields,
              fields.get("label_id"), task_id, g.profile_id),
         )
         task = serialize_task(owned_task(connection, task_id))
@@ -117,13 +121,15 @@ def delete_task(task_id):
     if not 0 < task_id < 2**63:
         abort(404, description="Task not found.")
     connection = get_db()
-    with connection:
+    with transaction(connection):
         # Keep historical timer sessions when their task is removed.
-        connection.execute(
+        execute(
+            connection,
             "UPDATE sessions SET task_id = NULL WHERE task_id = ? AND profile_id = ?",
             (task_id, g.profile_id),
         )
-        cursor = connection.execute(
+        cursor = execute(
+            connection,
             "DELETE FROM tasks WHERE id = ? AND profile_id = ?", (task_id, g.profile_id)
         )
         if cursor.rowcount == 0:
