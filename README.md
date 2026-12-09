@@ -4,6 +4,12 @@ Pomio is a free, open-source Pomodoro productivity web app being developed
 for a Senior Design capstone. It includes a browser-based Pomodoro timer
 and profile-scoped task management backed by SQLite locally or Supabase PostgreSQL in deployment.
 
+The timer sits in a floating panel over an original pixel-art landscape. The
+ring shows remaining time, and a blossom fills in after each focus session.
+Focus, short break, and long break each have a distinct accent color. Choose
+**Tasks** or **Settings** in the top navigation to open a drawer. Press Escape
+or use the drawer's close button to return to the timer.
+
 ## Technology stack
 
 - Frontend: HTML, CSS, and vanilla JavaScript
@@ -256,7 +262,9 @@ unrecognized background also see Sakura Garden. Send a partial update such as
 are `sakura-garden`, `forest-retreat`, `golden-hour`, and `midnight`.
 Other values return `400`.
 
-The four initial themes use local CSS gradients in `static/css/themes.css`.
+Sakura Garden, Forest Retreat, Golden Hour, and Midnight use original local
+SVG scenery in `static/art/`. Each scene also appears in its preview thumbnail.
+Sakura Garden has drifting petals, which are hidden when reduced motion is enabled.
 The registry in `themes.py` also accepts local assets under `static/` via
 `kind` (`image`, `gif`, or `video`), `asset`, and an optional static
 `thumbnail`. Animated assets are skipped when reduced motion is enabled.
