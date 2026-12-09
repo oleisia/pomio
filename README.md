@@ -2,14 +2,15 @@
 
 Pomio is a free, open-source Pomodoro productivity web app being developed
 for a Senior Design capstone. It includes a browser-based Pomodoro timer
-and profile-scoped task management backed by SQLite.
+and profile-scoped task management backed by SQLite locally or Supabase PostgreSQL in deployment.
 
 ## Technology stack
 
 - Frontend: HTML, CSS, and vanilla JavaScript
 - Backend: Python and Flask
 - Local database: SQLite via Python's built-in `sqlite3` module
-- Planned deployment: Render
+- Hosted database: Supabase PostgreSQL via psycopg 3
+- Deployment: Render
 - Version control: Git and GitHub
 
 ## Installation
@@ -70,43 +71,77 @@ visits so the browser sends the same cookie. Press Ctrl+C to stop the server.
 The built-in Flask server is for local development. Use the Render startup
 command below for the hosted demo.
 
-## Deploy the checkpoint on Render
+## Deploy on Render with Supabase
 
-1. In the Render dashboard, select **New → Web Service** and connect the
-   Pomio GitHub repository. Select the branch containing the deployment changes.
-   Choose the **Python 3** runtime and the **Free** instance type. Leave
-   **Root Directory** blank to build from the repository root.
-2. Enter these commands in the service settings.
+1. In Supabase, create a project. In **Connect**, copy the PostgreSQL
+   **Session pooler** URI (port `5432`). It supports IPv4. Replace the password
+   placeholder with your database password, percent-encoded for a URI.
+   Use the database connection URI and keep it server-side.
+   [Supabase connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres)
+2. Keep `pomio` out of the Supabase Data API's **Exposed schemas**. Disable the
+   Data API if this project is only used by Pomio. Initialization creates
+   the application tables in the private `pomio` schema, revokes PUBLIC access,
+   and enables row-level security without Data API policies. Use a database
+   role that can create the schema and owns the application tables.
+   [Supabase Data API security](https://supabase.com/docs/guides/api/securing-your-api)
+3. In Render, create a **Web Service** from the Pomio GitHub repository.
+   Select the release branch containing this integration
+   (`feature/supabase-integration` if deploying that branch directly).
+   Configure the service as follows.
+   [Render web services](https://render.com/docs/web-services)
 
    | Setting | Value |
    | --- | --- |
+   | Runtime | Python 3 |
+   | Root Directory | Leave blank |
    | Build Command | `pip install -r requirements.txt` |
    | Start Command | `sh start.sh` |
+   | Environment variable `DATABASE_URL` | Supabase Session pooler URI with `?sslmode=require` |
+   | Environment variable `POMIO_SECRET_KEY` | Stable random secret generated with `python -c "import secrets; print(secrets.token_hex(32))"` |
 
-3. Under **Environment Variables**, add `POMIO_SECRET_KEY` with a stable,
-   randomly generated secret. Generate it locally with
-   `python -c "import secrets; print(secrets.token_hex(32))"` and paste the
-   output into Render. Render supplies `PORT` automatically. The startup
-   script sets `FLASK_DEBUG=0` and `POMIO_COOKIE_SECURE=1`.
-4. Deploy and open the `https://<service-name>.onrender.com` URL. Start the
-   timer, add a task, then refresh the page to confirm the task is still there.
+4. Deploy, open the Render HTTPS URL, add a task, and reload using the same
+   browser. Redeploy with the same environment values to check that the task
+   and profile survive.
 
-`start.sh` runs `python -m flask --app app init-db` before launching Gunicorn
-on `0.0.0.0:$PORT`. If initialization fails, startup stops. Initialization
-creates missing tables in `instance/pomio.sqlite3` and preserves existing rows
-when run against the same database file.
+Render supplies `PORT`. The startup script enables secure cookies, disables
+debug mode, and runs `python -m flask --app app init-db` before starting Gunicorn.
+Startup stops if the configured database cannot initialize. The same command
+can be rerun to create missing tables while preserving rows.
 
-Render's Free web service uses an ephemeral filesystem. The SQLite file and
-demo data are lost on redeploy, restart, or idle spin-down. SQLite is temporary
-checkpoint storage. Supabase PostgreSQL integration remains a final project
-milestone. [Render Free service limits](https://render.com/docs/free)
+In the Render deploy logs, look for `Pomio database engine: PostgreSQL` followed
+by `Initialized the Pomio database.` If the log shows SQLite, check that
+`DATABASE_URL` is set on the service being deployed. If the engine line is
+absent, check that Render built a commit containing this integration.
+In the SQL Editor for the Supabase project referenced by the connection URI,
+run the following query. It should return `labels`, `profiles`, `sessions`,
+`settings`, and `tasks`.
+
+```sql
+SELECT table_name
+FROM information_schema.tables
+WHERE table_schema = 'pomio' AND table_type = 'BASE TABLE'
+ORDER BY table_name;
+```
+
+Pomio requires TLS for PostgreSQL. `sslmode=require` encrypts traffic.
+For certificate and hostname verification, add the Supabase CA certificate
+as a Render secret file named `supabase-ca.crt` and use
+`?sslmode=verify-full&sslrootcert=/etc/secrets/supabase-ca.crt` on the URI.
+Use `&` to append parameters if the copied URI has a query string.
+The connection uses session state, so use the session pooler or a reachable
+direct connection. [Supabase TLS guide](https://supabase.com/docs/guides/database/psql)
+
+Omit `DATABASE_URL` to use local SQLite. Switching engines creates an independent
+database. `init-db` does not copy SQLite records or migrate existing table
+definitions. Render's free filesystem is ephemeral, so use Supabase for hosted
+persistence. [Render free service limits](https://render.com/docs/free)
 
 ## Anonymous browser profiles
 
-On the first homepage or task API visit, Pomio creates a random SQLite profile ID and
+On the first homepage or task API visit, Pomio creates a random profile ID and
 default settings in one transaction. Flask stores the ID in a signed
 `pomio_session` cookie. Signing lets Flask detect changes to the cookie.
-Cookie contents are readable, and the settings themselves stay in SQLite.
+Cookie contents are readable, and the settings themselves stay in the database.
 
 The cookie uses `HttpOnly` and `SameSite=Lax`, and expires after 365 days
 without a visit to the homepage or task API. Refreshing or reopening the same browser profile
@@ -123,7 +158,7 @@ when the session ends.
 Use the **Tasks** panel to add, edit, complete, reopen, or delete tasks.
 Choose **Set active** to show an open task next to the timer. Completing or
 deleting that task clears the selection. The selection lasts until the page
-is refreshed. The task list and completion state are saved in SQLite and
+is refreshed. The task list and completion state are saved in the configured database and
 reloaded for the same profile on refresh.
 
 The API uses the existing `pomio_session` cookie to identify the profile.
@@ -166,7 +201,7 @@ Each label contains `id`, `name`, and `color`. Names are trimmed and must be
 are stored in lowercase. Invalid bodies return `400`. A label outside the
 current profile or an unknown label ID returns `404` on edit or delete.
 Creating an eleventh label returns `409`. Error responses include an `error`
-message. The existing SQLite schema already supports labels.
+message.
 
 ### Classroom walkthrough for task creation
 
@@ -177,10 +212,10 @@ message. The existing SQLite schema already supports labels.
    includes its session cookie on the same-origin request.
 3. In `app.py`, show `app.register_blueprint(tasks)`. In `profiles.py`, show
    `resolve_api_profile()` calling `get_or_create_profile()`
-   to resolve the signed session to a SQLite profile.
+   to resolve the signed session to a profile.
 4. In `tasks.py`, show `create_task()` calling `read_task_fields()` and
    `db.py`'s `get_db()`. The parameterized `INSERT` writes to the `tasks`
-   table defined in `schema.sql`. `owned_task()` reads the inserted row
+   table. `owned_task()` reads the inserted row
    for that profile, and `create_task()` commits and returns `201` with JSON.
 5. Back in `static/js/tasks.js`, show `saveTask()` adding the returned task
    and `changeTasks()` calling `renderTasks()`. Refresh the page and show
@@ -191,7 +226,7 @@ message. The existing SQLite schema already supports labels.
 Open **Settings** to set the focus, short-break, and long-break durations.
 Enter whole minutes from 1 to 120 and choose **Save preferences**. **Restore
 defaults** saves 25, 5, and 15 minutes, respectively. Preferences are saved
-to SQLite for the current anonymous profile and load when the page opens.
+for the current anonymous profile and load when the page opens.
 
 A save updates an idle timer as soon as the server confirms it. A running
 or paused countdown keeps its remaining time. Resetting, switching modes,
@@ -226,7 +261,7 @@ The registry in `themes.py` also accepts local assets under `static/` via
 `kind` (`image`, `gif`, or `video`), `asset`, and an optional static
 `thumbnail`. Animated assets are skipped when reduced motion is enabled.
 
-## Initialize the local database
+## Initialize the database
 
 From the project directory on Windows PowerShell:
 
@@ -240,7 +275,8 @@ On macOS or Linux:
 .venv/bin/python -m flask --app app init-db
 ```
 
-The command creates `instance/pomio.sqlite3`. You can rerun it to create
+The command initializes PostgreSQL when `DATABASE_URL` is set and
+creates `instance/pomio.sqlite3` otherwise. You can rerun it to create
 missing tables while preserving existing rows. Changes to existing tables will
 require migrations. Git ignores the instance directory. The browser timer
 still manages its countdown and cycle in the page.
@@ -249,6 +285,16 @@ Run the database, profile, task, label, and settings tests with your virtual env
 
 ```sh
 python -m unittest discover -s tests
+```
+
+Run the PostgreSQL integration tests with `TEST_DATABASE_URL` set to a
+TLS-enabled PostgreSQL test database URI. The role needs permission to
+create schemas. The tests create and drop their own randomly named schemas.
+They skip when `TEST_DATABASE_URL` is absent. Leave `DATABASE_URL` unset when
+running the full suite so the existing SQLite tests use temporary SQLite files.
+
+```sh
+python -m unittest discover -s tests -p test_postgres.py -v
 ```
 
 Run the timer behavior regression test with Node.js 22 or newer:
@@ -262,7 +308,7 @@ node tests/test_timer.mjs
 ```text
 pomio/
 ├── app.py                 # Flask application and homepage route
-├── db.py                  # SQLite connection lifecycle and CLI command
+├── db.py                  # Database compatibility and initialization
 ├── profiles.py            # Anonymous profile lookup and creation
 ├── tasks.py               # Profile-scoped task API
 ├── labels.py              # Profile-scoped label API

@@ -20,6 +20,7 @@ class DatabaseTests(unittest.TestCase):
     def initialize_database(self):
         result = app.test_cli_runner().invoke(args=["init-db"])
         self.assertEqual(result.exit_code, 0, result.exception)
+        self.assertIn("Pomio database engine: SQLite", result.output)
 
     def test_cli_initializes_schema_and_preserves_existing_data(self):
         self.initialize_database()
